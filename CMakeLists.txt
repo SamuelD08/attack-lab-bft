@@ -30,6 +30,8 @@ add_library(attacklab src/kv/kv_store.cpp
         src/protocol/client.h
         src/check/checker.h
         src/check/checker.cpp
+        src/crypto/sodiumSigner.cpp
+        src/crypto/sodiumSigner.h
 )
 target_include_directories(attacklab PUBLIC src)
 target_link_libraries(attack_lab_bft PRIVATE PkgConfig::SODIUM attacklab)
@@ -59,6 +61,7 @@ add_executable(unit_tests
         tests/test_pbft_round.cpp
         tests/test_client.cpp
         tests/test_checker.cpp
+        tests/test_sodiumSigner.cpp
 )
 target_link_libraries(unit_tests PRIVATE GTest::gtest_main PkgConfig::SODIUM attacklab)
 include(GoogleTest)

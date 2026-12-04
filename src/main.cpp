@@ -14,6 +14,7 @@
 #include "sim/deliveryPolicy.h"
 #include "protocol/client.h"
 #include "check/checker.h"
+#include "crypto/sodiumSigner.h"
 
 namespace
 {
@@ -61,7 +62,8 @@ namespace
     struct System
     {
         Simulator sim;
-        FakeSigner s0{0}, s1{1}, s2{2}, s3{3};
+        KeyDirectory keys;
+        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
         Replica r0{0, sim, 1, s0};
         Replica r1{1, sim, 1, s1};
         Replica r2{2, sim, 1, s2};
@@ -81,7 +83,8 @@ namespace
     struct SystemClient
     {
         Simulator sim;
-        FakeSigner s0{0}, s1{1}, s2{2}, s3{3}, sc{100};
+        KeyDirectory keys;
+        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
         Replica r0{0, sim, 1, s0};
         Replica r1{1, sim, 1, s1};
         Replica r2{2, sim, 1, s2};
@@ -214,7 +217,11 @@ static int honest_runs(const std::uint64_t)
     for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
     {
         Simulator sim(seed, 100, 500);
-        FakeSigner s0{0}, s1{1}, s2{2}, s3{3}, sc{kClientId};
+
+        // Signer part
+        KeyDirectory keys;
+        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
+
         Replica r0{0, sim, 1, s0}, r1{1, sim, 1, s1}, r2{2, sim, 1, s2}, r3{3, sim, 1, s3};
         Client client{kClientId, sim, sc, 1};
         sim.addNode(0, r0);
