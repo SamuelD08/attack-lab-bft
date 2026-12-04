@@ -12,6 +12,8 @@
 #include "kv/kv_store.h"
 #include "protocol/message.h"
 #include "sim/deliveryPolicy.h"
+#include "protocol/client.h"
+#include "check/checker.h"
 
 namespace
 {
@@ -76,6 +78,26 @@ namespace
         }
     };
 
+    struct SystemClient
+    {
+        Simulator sim;
+        FakeSigner s0{0}, s1{1}, s2{2}, s3{3}, sc{100};
+        Replica r0{0, sim, 1, s0};
+        Replica r1{1, sim, 1, s1};
+        Replica r2{2, sim, 1, s2};
+        Replica r3{3, sim, 1, s3};
+        Client c100{100, sim, sc, 1};;
+
+        SystemClient(std::uint64_t seed, std::uint64_t maxExtraDelay) : sim(seed, 100, maxExtraDelay)
+        {
+            sim.addNode(0, r0);
+            sim.addNode(1, r1);
+            sim.addNode(2, r2);
+            sim.addNode(3, r3);
+            sim.addNode(100, c100);
+        }
+    };
+
     class SilentPolicy : public DeliveryPolicy
     {
     private:
@@ -111,17 +133,34 @@ static int normal(const std::uint64_t seed)
 static int silent_backup(const std::uint64_t seed)
 {
     // Create the System
-    System system(seed, 0);
+    SystemClient system(seed, 0);
 
     // set a Network Policy
     auto policy = SilentPolicy(3);
     system.sim.setNetworkPolicy(policy);
 
+    RunObservation run;
+
     // Create the request and send it
-    system.sim.send(clientRequest(100, 1));
-    system.sim.run(kForever);
+    Request r = clientRequest(100, 1).payload;
+    run.addIssued(r);
+    system.c100.sendRequest(r);
+    system.sim.run(system.sim.now() + 1'000'000);
+
+    const Replica* replicas[] = {&system.r0, &system.r1, &system.r2, &system.r3};
+    for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 3));   // 3 = the silent replica
+    run.addAccepted(100, system.c100.getResults());
 
     system.sim.printTrace(std::cout);
+
+    std::cout << "\n";
+
+    const Verdict verdict = check(run);
+    std::cout << seed << ',' << verdict.csv() << '\n';
+    if (!verdict.safe() || !verdict.live())
+    {
+        std::cerr << verdict.report();
+    }
 
     return 0;
 }
@@ -129,19 +168,88 @@ static int silent_backup(const std::uint64_t seed)
 static int silent_primary(const std::uint64_t seed)
 {
     // Create the System
-    System system(seed, 0);
+    SystemClient system(seed, 0);
 
     // set a Network Policy
     auto policy = SilentPolicy(0);
     system.sim.setNetworkPolicy(policy);
 
+    RunObservation run;
+
     // Create the request and send it
-    system.sim.send(clientRequest(100, 1));
-    system.sim.run(kForever);
+    Request r = clientRequest(100, 1).payload;
+    run.addIssued(r);
+    system.c100.sendRequest(r);
+    system.sim.run(system.sim.now() + 1'000'000);
+
+    const Replica* replicas[] = {&system.r0, &system.r1, &system.r2, &system.r3};
+    for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 0));   // 0 = the silent primary
+    run.addAccepted(100, system.c100.getResults());
 
     system.sim.printTrace(std::cout);
 
+    std::cout << "\n";
+
+    const Verdict verdict = check(run);
+    std::cout << seed << ',' << verdict.csv() << '\n';
+    if (!verdict.safe() || !verdict.live())
+    {
+        std::cerr << verdict.report();
+    }
+
+
     return 0;
+}
+
+// honest runs through the checker: 10 seeds x 100 requests with one CSV line per seed.
+// Every line must be SAFE,LIVE,none. The seed argument is ignored.
+static int honest_runs(const std::uint64_t)
+{
+    constexpr std::uint32_t kClientId = 100;
+    constexpr std::uint64_t kRequests = 100;
+    constexpr std::uint64_t kSeeds = 10;
+
+    std::cout << "seed," << Verdict::csvHeader() << '\n';
+    int bad = 0;
+    for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
+    {
+        Simulator sim(seed, 100, 500);
+        FakeSigner s0{0}, s1{1}, s2{2}, s3{3}, sc{kClientId};
+        Replica r0{0, sim, 1, s0}, r1{1, sim, 1, s1}, r2{2, sim, 1, s2}, r3{3, sim, 1, s3};
+        Client client{kClientId, sim, sc, 1};
+        sim.addNode(0, r0);
+        sim.addNode(1, r1);
+        sim.addNode(2, r2);
+        sim.addNode(3, r3);
+        sim.addNode(kClientId, client);
+        sim.setTraceEnabled(false);
+
+        RunObservation run;
+        for (std::uint64_t i = 1; i <= kRequests; i++)
+        {
+            Request r;
+            r.clientId = kClientId;
+            r.requestId = i; // the client numbers its requests 1, 2, 3...
+            r.key = "k" + std::to_string((seed + i) % 5);
+            r.op = (i % 3 == 0) ? Operation::Get : Operation::Put;
+            if (r.op == Operation::Put) r.value = std::to_string(seed * 1000 + i);
+            run.addIssued(r);
+            client.sendRequest(r);
+            sim.run(kForever);
+        }
+        const Replica* replicas[] = {&r0, &r1, &r2, &r3};
+        for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, false));
+        run.addAccepted(kClientId, client.getResults());
+
+        const Verdict verdict = check(run);
+        std::cout << seed << ',' << verdict.csv() << '\n';
+        if (!verdict.safe() || !verdict.live())
+        {
+            std::cerr << verdict.report();
+            bad++;
+        }
+    }
+    return bad == 0 ? 0 : 1;
 }
 
 using Command = int (*)(std::uint64_t);
@@ -151,7 +259,8 @@ int main(const int argc, char* argv[])
     const std::map<std::string, Command> commands = {
         {"normal", normal},
         {"silent-backup", silent_backup},
-        {"silent-primary", silent_primary}
+        {"silent-primary", silent_primary},
+        {"honest-runs", honest_runs}
     };
 
     if (argc < 2 || !commands.contains(argv[1]))

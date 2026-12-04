@@ -28,6 +28,8 @@ add_library(attacklab src/kv/kv_store.cpp
         src/protocol/replica.h
         src/protocol/client.cpp
         src/protocol/client.h
+        src/check/checker.h
+        src/check/checker.cpp
 )
 target_include_directories(attacklab PUBLIC src)
 target_link_libraries(attack_lab_bft PRIVATE PkgConfig::SODIUM attacklab)
@@ -56,10 +58,14 @@ add_executable(unit_tests
         tests/test_commit_phase.cpp
         tests/test_pbft_round.cpp
         tests/test_client.cpp
+        tests/test_checker.cpp
 )
 target_link_libraries(unit_tests PRIVATE GTest::gtest_main PkgConfig::SODIUM attacklab)
 include(GoogleTest)
 gtest_discover_tests(unit_tests)
+
+# ctest --test-dir cmake-build-debug -R honest_runs --output-on-failure
+add_test(NAME honest_runs COMMAND attack_lab_bft honest-runs)
 
 # TOOLS
 add_executable(tools tools/hello_sign.cpp)
