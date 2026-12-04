@@ -131,6 +131,13 @@ void Replica::executeReady()
             m.sender = id;
             m.payload = r;
             m.view = currentView;
+
+            // ATTACK WRONG-REPLY
+            if (evilMode == EvilMode::WrongReply)
+            {
+                m.result.value = "evil";
+            }
+
             signer.sign(m);
             transport.send(m);
         }
@@ -301,4 +308,9 @@ const KVStore& Replica::getKVStore() const
 std::uint64_t Replica::getLastExecuted() const
 {
     return lastExecuted;
+}
+
+void Replica::setEvilMode(EvilMode mode)
+{
+    evilMode = mode;
 }

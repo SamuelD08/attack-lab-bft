@@ -24,6 +24,13 @@ struct RequestInformation
     bool commitSent = false;
 };
 
+enum class EvilMode
+{
+    None,
+    WrongReply,
+    ForgedRequest
+};
+
 class Replica: public Node
 {
 private:
@@ -43,6 +50,9 @@ private:
     std::map<std::uint32_t, std::uint64_t>  lastRequestId; // To avoid the same request twice (duplicate), one per client, first -> clientID, second -> lastRequestSeq
     std::map<std::uint32_t, std::uint64_t>  lastRequestExecuted; // To store the request executed, one per client, first -> clientID, second -> lastRequestSeq
     bool roundRunning = false;
+
+    // attacks
+    EvilMode evilMode = EvilMode::None;
 
     [[nodiscard]] std::uint32_t getPrimary() const;
 
@@ -73,6 +83,9 @@ public:
 
     [[nodiscard]] const KVStore& getKVStore() const;
     [[nodiscard]] std::uint64_t getLastExecuted() const;
+
+    // attacks
+    void setEvilMode(EvilMode mode);
 };
 
 #endif //ATTACK_LAB_BFT_REPLICA_H

@@ -259,6 +259,62 @@ static int honest_runs(const std::uint64_t)
     return bad == 0 ? 0 : 1;
 }
 
+
+static int wrong_reply_attack(const std::uint64_t)
+{
+    constexpr std::uint32_t kClientId = 100;
+    constexpr std::uint64_t kRequests = 100;
+    constexpr std::uint64_t kSeeds = 10;
+
+    std::cout << "seed," << Verdict::csvHeader() << '\n';
+    int bad = 0;
+    for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
+    {
+        Simulator sim(seed, 100, 500);
+
+        // Signer part
+        KeyDirectory keys;
+        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
+
+        Replica r0{0, sim, 1, s0}, r1{1, sim, 1, s1}, r2{2, sim, 1, s2}, r3{3, sim, 1, s3};
+        Client client{kClientId, sim, sc, 1};
+        sim.addNode(0, r0);
+        sim.addNode(1, r1);
+        sim.addNode(2, r2);
+        sim.addNode(3, r3);
+        sim.addNode(kClientId, client);
+        sim.setTraceEnabled(false);
+
+        r2.setEvilMode(EvilMode::WrongReply);
+
+        RunObservation run;
+        for (std::uint64_t i = 1; i <= kRequests; i++)
+        {
+            Request r;
+            r.clientId = kClientId;
+            r.requestId = i; // the client numbers its requests 1, 2, 3...
+            r.key = "k" + std::to_string((seed + i) % 5);
+            r.op = (i % 3 == 0) ? Operation::Get : Operation::Put;
+            if (r.op == Operation::Put) r.value = std::to_string(seed * 1000 + i);
+            run.addIssued(r);
+            client.sendRequest(r);
+            sim.run(kForever);
+        }
+        const Replica* replicas[] = {&r0, &r1, &r2, &r3};
+        for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 2));
+        run.addAccepted(kClientId, client.getResults());
+
+        const Verdict verdict = check(run);
+        std::cout << seed << ',' << verdict.csv() << '\n';
+        if (!verdict.safe() || !verdict.live())
+        {
+            std::cerr << verdict.report();
+            bad++;
+        }
+    }
+    return bad == 0 ? 0 : 1;
+}
+
 using Command = int (*)(std::uint64_t);
 
 int main(const int argc, char* argv[])
@@ -267,7 +323,8 @@ int main(const int argc, char* argv[])
         {"normal", normal},
         {"silent-backup", silent_backup},
         {"silent-primary", silent_primary},
-        {"honest-runs", honest_runs}
+        {"honest-runs", honest_runs},
+        {"wrong-reply-attack", wrong_reply_attack}
     };
 
     if (argc < 2 || !commands.contains(argv[1]))

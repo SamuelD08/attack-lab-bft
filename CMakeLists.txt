@@ -67,8 +67,9 @@ target_link_libraries(unit_tests PRIVATE GTest::gtest_main PkgConfig::SODIUM att
 include(GoogleTest)
 gtest_discover_tests(unit_tests)
 
-# ctest --test-dir cmake-build-debug -R honest_runs --output-on-failure
+# ctest --test-dir cmake-build-debug -R NAME --output-on-failure
 add_test(NAME honest_runs COMMAND attack_lab_bft honest-runs)
+add_test(NAME wrong_reply_attack COMMAND attack_lab_bft wrong-reply-attack)
 
 # TOOLS
 add_executable(tools tools/hello_sign.cpp)
