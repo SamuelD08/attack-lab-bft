@@ -59,6 +59,14 @@ void Replica::startRound(const Request& request)
     prePrepare.payload = request;
     prePrepare.digest = digest;
 
+    // ATTACK FORGED_REQUEST
+    if (evilMode == EvilMode::ForgedRequest)
+    {
+        prePrepare.payload.value = "hacked";
+        prePrepare.payload.requestId = 999;
+        prePrepare.digest = requestDigest(prePrepare.payload);
+    }
+
     for (std::uint32_t replica = 0; replica < (n); replica++)
     {
         if (replica != id)
