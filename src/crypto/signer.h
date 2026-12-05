@@ -12,6 +12,9 @@ public:
     virtual void sign(Message& m) = 0;
     virtual bool verify(const Message& m) = 0;
 
+    virtual void signRequest(Request& r) = 0;
+    virtual bool verifyRequest(const Request& r) = 0;
+
     virtual ~Signer() = default;
 };
 

@@ -117,6 +117,8 @@ std::vector<unsigned char> bytesToSign(const Message& message)
     message_serialized.insert(message_serialized.end(), message.digest.begin(), message.digest.end());
     // Request
     appendRequest(message_serialized, message.payload);
+    message_serialized.insert(message_serialized.end(),
+        message.payload.clientSignature.begin(), message.payload.clientSignature.end());
     // Result
     appendU8(message_serialized, static_cast<std::uint8_t>(message.result.status));
     appendBytes(message_serialized, message.result.value);
@@ -152,6 +154,7 @@ std::optional<Message> parse(const std::vector<unsigned char>& bytes)
     if (op > static_cast<std::uint8_t>(Operation::Get)) return std::nullopt;
     m.payload.op = static_cast<Operation>(op);
     if (!r.readBytes(m.payload.key) || !r.readBytes(m.payload.value)) return std::nullopt;
+    if (!r.readFixed(m.payload.clientSignature)) return std::nullopt;
 
     // Result
     std::uint8_t status = 0;

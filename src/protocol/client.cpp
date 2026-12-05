@@ -19,6 +19,8 @@ bool Client::sendRequest(Request r)
     r.requestId = nextRequestId++;
     r.clientId = id;
 
+    signer.signRequest(r);
+
     pending = r;
     pendingSentAt = transport.now();
 

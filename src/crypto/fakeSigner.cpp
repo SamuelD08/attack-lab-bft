@@ -33,3 +33,16 @@ std::uint64_t FakeSigner::getVerifyCounter() const
 {
     return verifyCounter;
 }
+
+void FakeSigner::signRequest(Request& r)
+{
+    r.clientSignature.fill(0);
+    std::memcpy(r.clientSignature.data(), &ownerId, sizeof(ownerId));
+}
+
+bool FakeSigner::verifyRequest(const Request& r)
+{
+    std::uint32_t signerId = 0;
+    std::memcpy(&signerId, r.clientSignature.data(), sizeof(signerId));
+    return (signerId == r.clientId);
+}

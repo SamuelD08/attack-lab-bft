@@ -20,6 +20,9 @@ public:
     void sign(Message& m) override;
     bool verify(const Message& m) override;
 
+    void signRequest(Request& r) override;
+    bool verifyRequest(const Request& r) override;
+
     [[nodiscard]] std::uint64_t getSignCounter() const;
     [[nodiscard]] std::uint64_t getVerifyCounter() const;
 };

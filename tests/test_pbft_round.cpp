@@ -35,6 +35,7 @@ namespace
         m.payload.key = "key" + std::to_string(client);
         m.payload.value = std::to_string(requestId);
         FakeSigner signer(client);
+        signer.signRequest(m.payload);
         signer.sign(m);
         return m;
     }

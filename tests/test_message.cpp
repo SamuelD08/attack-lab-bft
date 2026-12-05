@@ -22,7 +22,7 @@ namespace
     // Status byte: after the key's length (8), the key, the value's length (8) and the value.
     std::size_t statusOffset(const Message& m)
     {
-        return 86 + m.payload.key.size() + m.payload.value.size();
+        return 150 + m.payload.key.size() + m.payload.value.size();
     }
 
     // A message with large, non-default values in every field.
@@ -151,7 +151,7 @@ TEST(BytesToSign, HasExpectedSize)
 {
     const Message m = makeSample();
     const std::size_t expected =
-        95 + m.payload.key.size() + m.payload.value.size() + m.result.value.size();
+        159 + m.payload.key.size() + m.payload.value.size() + m.result.value.size();
     EXPECT_EQ(bytesToSign(m).size(), expected);
 }
 

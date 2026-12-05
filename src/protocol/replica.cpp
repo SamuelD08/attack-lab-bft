@@ -172,6 +172,9 @@ void Replica::onMessageRequest(const Message& m)
     // Check if the clientId is consistent with senderId
     if (request.clientId != m.sender) return;
 
+    // Check clientSignature
+    if (!signer.verifyRequest(m.payload)) return;
+
     // When a Request is receipt
     // Check that the replica is the primary
     if (getPrimary() != id)
@@ -205,6 +208,9 @@ void Replica::onMessagePrePrepare(const Message& m)
 
     // Check the digest
     if (m.digest != requestDigest(m.payload)) return;
+
+    // Check the client signature
+    if (!signer.verifyRequest(m.payload)) return;
 
     // Check that no other request was already accepted for this seq
     auto it = requestInformation.find(m.seq);

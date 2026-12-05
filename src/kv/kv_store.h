@@ -9,6 +9,7 @@
 #include <string>
 #include <sodium.h>
 #include <array>
+#include <vector>
 
 enum class Operation
 {
@@ -31,9 +32,12 @@ struct Request
     Operation op = Operation::Get;
     std::string key;
     std::string value;
+    std::array<unsigned char, crypto_sign_BYTES> clientSignature{};
 
-    bool operator==(const Request&) const = default;
+    bool operator==(const Request& r) const;
 };
+
+std::vector<unsigned char> bytesOfRequest(const Request& r);
 
 struct Result
 {
