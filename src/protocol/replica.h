@@ -28,7 +28,8 @@ enum class EvilMode
 {
     None,
     WrongReply,
-    ForgedRequest
+    ForgedRequest,
+    FloodInvalidMessages,
 };
 
 class Replica: public Node

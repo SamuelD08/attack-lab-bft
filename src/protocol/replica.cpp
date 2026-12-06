@@ -239,6 +239,15 @@ void Replica::onMessagePrePrepare(const Message& m)
         prepare.receiver = replica;
         signer.sign(prepare);
         transport.send(prepare);
+
+        // ATTACK FLOOD OF INVALID MESSAGE
+        if (evilMode == EvilMode::FloodInvalidMessages)
+        {
+            Message flood = prepare;
+            flood.signature.fill(0);
+            for (int i = 0; i < 10; i++) transport.send(flood);
+        }
+
     }
     sendCommitIfPrepared(prepare.seq);
 }
