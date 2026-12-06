@@ -71,11 +71,27 @@ void Replica::startRound(const Request& request)
     {
         if (replica != id)
         {
-            prePrepare.receiver = replica;
-            signer.sign(prePrepare);
-            transport.send(prePrepare);
+            Message toSend = prePrepare;
+            // ATTACK EQUIVOCATION -> the last gets another request (an old one to have a good signature)
+            if (evilMode == EvilMode::Equivocation && replica == n-1 && previousRequest)
+            {
+                toSend.payload = *previousRequest;
+                toSend.digest = requestDigest(toSend.payload);
+            }
+
+            // ATTACK EQUIVOCATION STUCK -> A to replica 1, B to replica 2 and 3
+            if (evilMode == EvilMode::EquivocationStuck && (replica == n-1 || replica == n-2) && previousRequest)
+            {
+                toSend.payload = *previousRequest;
+                toSend.digest = requestDigest(prePrepare.payload);
+            }
+
+            toSend.receiver = replica;
+            signer.sign(toSend);
+            transport.send(toSend);
         }
     }
+    previousRequest = request;
 }
 
 void Replica::sendCommitIfPrepared(const std::uint64_t seq)

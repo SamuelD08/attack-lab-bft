@@ -13,6 +13,7 @@
 #include "crypto/signer.h"
 #include "kv/kv_store.h"
 #include "protocol/message.h"
+#include <optional>
 
 struct RequestInformation
 {
@@ -30,6 +31,8 @@ enum class EvilMode
     WrongReply,
     ForgedRequest,
     FloodInvalidMessages,
+    Equivocation,
+    EquivocationStuck
 };
 
 class Replica: public Node
@@ -51,6 +54,9 @@ private:
     std::map<std::uint32_t, std::uint64_t>  lastRequestId; // To avoid the same request twice (duplicate), one per client, first -> clientID, second -> lastRequestSeq
     std::map<std::uint32_t, std::uint64_t>  lastRequestExecuted; // To store the request executed, one per client, first -> clientID, second -> lastRequestSeq
     bool roundRunning = false;
+
+    // ATTACKED PRIMARY Only -> for the EQUIVOCATION attack
+    std::optional<Request> previousRequest;
 
     // attacks
     EvilMode evilMode = EvilMode::None;
