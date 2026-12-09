@@ -5,6 +5,8 @@ set(CMAKE_CXX_STANDARD 20)
 
 add_executable(attack_lab_bft
         src/main.cpp
+        src/experiments/realistic_network.cpp
+        src/experiments/realistic_network.h
 )
 
 add_compile_options(-Wall -Wextra -Wpedantic)
