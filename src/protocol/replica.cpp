@@ -83,7 +83,7 @@ void Replica::startRound(const Request& request)
             if (evilMode == EvilMode::EquivocationStuck && (replica == n-1 || replica == n-2) && previousRequest)
             {
                 toSend.payload = *previousRequest;
-                toSend.digest = requestDigest(prePrepare.payload);
+                toSend.digest = requestDigest(toSend.payload);
             }
 
             toSend.receiver = replica;
@@ -334,6 +334,8 @@ bool Replica::isCommitted(const std::uint64_t seq) const
     if (it == requestInformation.end()) return false;
     const auto& slot = it->second;
     if (!slot.preprepareAccepted) return false;
+    const auto prepares = slot.whoVotePrepare.find(slot.digest);
+    if (prepares == slot.whoVotePrepare.end() || prepares->second.size() < 2*f) return false;
     const auto voters = slot.whoVoteCommit.find(slot.digest);
     if (voters == slot.whoVoteCommit.end()) return false;
     return voters->second.size() >= 2*f+1;
