@@ -22,6 +22,7 @@ namespace
         m.payload.key = key;
         m.payload.value = value;
         FakeSigner client(100);
+        client.signRequest(m.payload);
         client.sign(m);
         return m;
     }
@@ -34,6 +35,8 @@ namespace
         r.op = Operation::Put;
         r.key = "x";
         r.value = value;
+        FakeSigner client(r.clientId);
+        client.signRequest(r);
         return r;
     }
 

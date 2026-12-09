@@ -48,8 +48,8 @@ namespace
         return it->second;
     }
 
-    // A default Message serializes to 95 signed bytes + 64 bytes of signature.
-    constexpr std::uint64_t kDefaultMessageBytes = 159;
+    // A default Message serializes to 159 signed bytes (including the 64 bytes client signature) + 64 bytes of signature.
+    constexpr std::uint64_t kDefaultMessageBytes = 223;
 }
 
 TEST(Counters, StartAtZero)

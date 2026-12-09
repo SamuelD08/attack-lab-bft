@@ -24,6 +24,8 @@ namespace
         r.op = Operation::Put;
         r.key = "x";
         r.value = value;
+        FakeSigner client(r.clientId);
+        client.signRequest(r);
         return r;
     }
 
