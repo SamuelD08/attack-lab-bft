@@ -21,7 +21,7 @@ class Client: public Node
 private:
     std::uint32_t id = 1;
 
-    const std::uint64_t requestTimeout = 1000;
+    const std::uint64_t requestTimeout = 4000;
     const std::uint64_t maxRetry = 5;
     std::uint64_t numRetry = 0;
     Transport& transport;
