@@ -191,4 +191,8 @@ The exact numbers are in `results/figures/summary.md`.
 
 ## References
 
-- M. Castro and B. Liskov. *Practical Byzantine Fault Tolerance.* OSDI 1999.
+1. M. Castro and B. Liskov. *Practical Byzantine Fault Tolerance.* In Proceedings of the 3rd Symposium on Operating Systems Design and Implementation (OSDI), pages 173–186, 1999. [PDF](https://pmg.csail.mit.edu/papers/osdi99.pdf)
+2. G. S. Veronese, M. Correia, A. N. Bessani, L. C. Lung and P. Verissimo. *Efficient Byzantine Fault-Tolerance.* IEEE Transactions on Computers, 62(1):16–30, 2013. [doi:10.1109/TC.2011.221](https://doi.org/10.1109/TC.2011.221)
+3. J. Hellings. *Introductions5 PBFT.* CAS 720 course notes, McMaster University, Fall 2026.
+4. F. Denis and contributors. *libsodium: a modern, portable, easy-to-use crypto library.* <https://libsodium.org>
+5. Google. *GoogleTest: Google's C++ testing and mocking framework.* <https://github.com/google/googletest>
