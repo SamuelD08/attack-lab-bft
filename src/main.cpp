@@ -6,10 +6,13 @@
 #include <map>
 #include <string>
 #include <limits>
+#include <sstream>
+#include <cstdint>
+#include <string_view>
+#include <optional>
+#include <vector>
 
-#include "crypto/fakeSigner.h"
 #include "protocol/replica.h"
-#include "sim/node.h"
 #include "sim/simulator.h"
 #include "kv/kv_store.h"
 #include "protocol/message.h"
@@ -22,77 +25,21 @@
 namespace
 {
     constexpr std::uint64_t kForever = std::numeric_limits<std::uint64_t>::max();
-
-    // A node that writes down everything it receives, then (optionally) reacts.
-    class ClientNode : public Node
-    {
-    private:
-        std::uint32_t id;
-        const Transport& transport;
-
-    public:
-        ClientNode(std::uint32_t nodeId, const Transport& network)
-            : id(nodeId), transport(network)
-        {
-        }
-
-        void onMessage(const Message& m) override
-        {
-
-        }
-        void onTimer(std::uint64_t timerId) override
-        {
-
-        }
-    };
-
-    Message clientRequest(std::uint32_t client, std::uint64_t requestId)
-    {
-        Message m;
-        m.type = MessageType::REQUEST;
-        m.sender = client;
-        m.receiver = 0; // the primary in view 0
-        m.payload.clientId = client;
-        m.payload.requestId = requestId;
-        m.payload.op = Operation::Put;
-        m.payload.key = "key" + std::to_string(client);
-        m.payload.value = std::to_string(requestId);
-        FakeSigner signer(client);
-        signer.sign(m);
-        return m;
-    }
-
-    struct System
-    {
-        Simulator sim;
-        KeyDirectory keys;
-        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
-        Replica r0{0, sim, 1, s0};
-        Replica r1{1, sim, 1, s1};
-        Replica r2{2, sim, 1, s2};
-        Replica r3{3, sim, 1, s3};
-        ClientNode c100{100, sim};
-
-        System(std::uint64_t seed, std::uint64_t maxExtraDelay) : sim(seed, 100, maxExtraDelay)
-        {
-            sim.addNode(0, r0);
-            sim.addNode(1, r1);
-            sim.addNode(2, r2);
-            sim.addNode(3, r3);
-            sim.addNode(100, c100);
-        }
-    };
+    constexpr std::uint32_t kClientId = 100;
+    constexpr std::uint64_t kRequests = 100;
+    constexpr std::uint64_t kSeeds = 10;
+    constexpr std::uint64_t kF = 1;
 
     struct SystemClient
     {
         Simulator sim;
         KeyDirectory keys;
-        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
-        Replica r0{0, sim, 1, s0};
-        Replica r1{1, sim, 1, s1};
-        Replica r2{2, sim, 1, s2};
-        Replica r3{3, sim, 1, s3};
-        Client c100{100, sim, sc, 1};;
+        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{kClientId, keys};
+        Replica r0{0, sim, kF, s0};
+        Replica r1{1, sim, kF, s1};
+        Replica r2{2, sim, kF, s2};
+        Replica r3{3, sim, kF, s3};
+        Client c100{kClientId, sim, sc, kF};
 
         SystemClient(std::uint64_t seed, std::uint64_t maxExtraDelay) : sim(seed, 100, maxExtraDelay)
         {
@@ -100,7 +47,7 @@ namespace
             sim.addNode(1, r1);
             sim.addNode(2, r2);
             sim.addNode(3, r3);
-            sim.addNode(100, c100);
+            sim.addNode(kClientId, c100);
         }
     };
 
@@ -114,7 +61,7 @@ namespace
         {
         }
 
-        std::vector<std::uint64_t> decide(const Message& message, std::uint64_t now) override
+        std::vector<std::uint64_t> decide(const Message& message, std::uint64_t) override
         {
             if (message.sender == id) return {};
             return {0};
@@ -146,548 +93,146 @@ namespace
             << static_cast<double>(c.bytesSent) / accepted;
         return out.str();
     }
-}
 
-static int normal(const std::uint64_t seed)
-{
-    // Create the System
-    System system(seed, 0);
+    // The different scenario
 
-    // Create the request and send it
-    system.sim.send(clientRequest(100, 1));
-    system.sim.run(kForever);
+    struct Scenario {
+        std::optional<std::uint32_t> evilReplica; // ignored by the checker
+        std::optional<EvilMode> mode; // its evil mode
+        bool silent = false; // true -> the network drops its messages
+        bool printLastExecuted = false; // for equivocation
+    };
 
-    system.sim.printTrace(std::cout);
 
-    return 0;
-}
-
-static int silent_backup_little(const std::uint64_t seed)
-{
-    // Create the System
-    SystemClient system(seed, 0);
-
-    // set a Network Policy
-    auto policy = SilentPolicy(3);
-    system.sim.setNetworkPolicy(policy);
-
-    RunObservation run;
-
-    // Create the request and send it
-    Request r = clientRequest(100, 1).payload;
-    run.addIssued(r);
-    system.c100.sendRequest(r);
-    system.sim.run(system.sim.now() + 1'000'000);
-
-    const Replica* replicas[] = {&system.r0, &system.r1, &system.r2, &system.r3};
-    for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 3));   // 3 = the silent replica
-    run.addAccepted(100, system.c100.getResults());
-
-    system.sim.printTrace(std::cout);
-
-    std::cout << "\n";
-
-    const Verdict verdict = check(run);
-    std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(system.c100)
-          << ',' << costColumns(system.sim, system.c100) << '\n';
-    if (!verdict.safe() || !verdict.live())
+    Request workloadRequest(std::uint64_t seed, std::uint64_t i)
     {
-        std::cerr << verdict.report();
+        Request r;
+        r.clientId = kClientId;
+        r.requestId = i; // the client numbers its requests 1, 2, 3...
+        r.key = "k" + std::to_string((seed + i) % 5);
+        r.op = (i % 3 == 0) ? Operation::Get : Operation::Put;
+        if (r.op == Operation::Put) r.value = std::to_string(seed * 1000 + i);
+        return r;
     }
 
-    return 0;
-}
-
-static int silent_primary_little(const std::uint64_t seed)
-{
-    // Create the System
-    SystemClient system(seed, 0);
-
-    // set a Network Policy
-    auto policy = SilentPolicy(0);
-    system.sim.setNetworkPolicy(policy);
-
-    RunObservation run;
-
-    // Create the request and send it
-    Request r = clientRequest(100, 1).payload;
-    run.addIssued(r);
-    system.c100.sendRequest(r);
-    system.sim.run(system.sim.now() + 1'000'000);
-
-    const Replica* replicas[] = {&system.r0, &system.r1, &system.r2, &system.r3};
-    for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 0));   // 0 = the silent primary
-    run.addAccepted(100, system.c100.getResults());
-
-    system.sim.printTrace(std::cout);
-
-    std::cout << "\n";
-
-    const Verdict verdict = check(run);
-    std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(system.c100)
-          << ',' << costColumns(system.sim, system.c100) << '\n';
-    if (!verdict.safe() || !verdict.live())
+    int runScenario(const Scenario& scenario)
     {
-        std::cerr << verdict.report();
+        std::cout << "seed," << Verdict::csvHeader() << ",mean_latency_us,p95_latency_us,accepted,messages_per_request,bytes_per_request\n";
+        int bad = 0;
+        for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
+        {
+            Simulator sim(seed, 100, 500);
+
+            // Signer part
+            KeyDirectory keys;
+            SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
+
+            Replica r0{0, sim, kF, s0}, r1{1, sim, kF, s1}, r2{2, sim, kF, s2}, r3{3, sim, kF, s3};
+            Client client{kClientId, sim, sc, kF};
+            sim.addNode(0, r0);
+            sim.addNode(1, r1);
+            sim.addNode(2, r2);
+            sim.addNode(3, r3);
+            sim.addNode(kClientId, client);
+            sim.setTraceEnabled(false);
+
+            // Apply the scenario: an evil mode on one replica, or a network that drops its messages.
+            Replica* replicas[] = {&r0, &r1, &r2, &r3};
+            SilentPolicy policy(scenario.evilReplica.value_or(0)); // declared here: it must live during the run
+            if (scenario.evilReplica)
+            {
+                if (scenario.mode) replicas[*scenario.evilReplica]->setEvilMode(*scenario.mode);
+                if (scenario.silent) sim.setNetworkPolicy(policy);
+            }
+
+            RunObservation run;
+            for (std::uint64_t i = 1; i <= kRequests; i++)
+            {
+                Request r = workloadRequest(seed, i);
+                run.addIssued(r);
+                client.sendRequest(r);
+                sim.run(kForever);
+            }
+            for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, scenario.evilReplica == id));
+            run.addAccepted(kClientId, client.getResults());
+
+            const Verdict verdict = check(run);
+            std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(client) << ',' << costColumns(sim, client) <<'\n';
+            if (!verdict.safe() || !verdict.live())
+            {
+                std::cerr << verdict.report();
+                bad++;
+            }
+            if (scenario.printLastExecuted)
+            {
+                std::cerr << "  lastExecuted: r1=" << r1.getLastExecuted() << " r2=" << r2.getLastExecuted()
+                          << " r3=" << r3.getLastExecuted() << '\n';
+            }
+        }
+        return bad == 0 ? 0 : 1;
     }
 
-
-    return 0;
-}
-
-// honest runs through the checker: 10 seeds x 100 requests with one CSV line per seed.
-// Every line must be SAFE,LIVE,none. The seed argument is ignored.
-static int honest_runs(const std::uint64_t)
-{
-    constexpr std::uint32_t kClientId = 100;
-    constexpr std::uint64_t kRequests = 100;
-    constexpr std::uint64_t kSeeds = 10;
-
-    std::cout << "seed," << Verdict::csvHeader() << ",mean_latency_us,p95_latency_us,accepted,messages_per_request,bytes_per_request\n";
-    int bad = 0;
-    for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
+    // The single request of the "little" scenarios.
+    Request littleRequest()
     {
-        Simulator sim(seed, 100, 500);
+        Request r;
+        r.clientId = kClientId;
+        r.requestId = 1;
+        r.op = Operation::Put;
+        r.key = "key" + std::to_string(kClientId);
+        r.value = "1";
+        return r;
+    }
 
-        // Signer part
-        KeyDirectory keys;
-        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
+    int runLittle(const std::uint64_t seed, std::optional<std::uint32_t> idEvil)
+    {
+        // Create the System
+        SystemClient system(seed, 0);
 
-        Replica r0{0, sim, 1, s0}, r1{1, sim, 1, s1}, r2{2, sim, 1, s2}, r3{3, sim, 1, s3};
-        Client client{kClientId, sim, sc, 1};
-        sim.addNode(0, r0);
-        sim.addNode(1, r1);
-        sim.addNode(2, r2);
-        sim.addNode(3, r3);
-        sim.addNode(kClientId, client);
-        sim.setTraceEnabled(false);
+        // set a Network Policy
+        SilentPolicy policy(idEvil.value_or(0));
+        if (idEvil) system.sim.setNetworkPolicy(policy);
 
         RunObservation run;
-        for (std::uint64_t i = 1; i <= kRequests; i++)
-        {
-            Request r;
-            r.clientId = kClientId;
-            r.requestId = i; // the client numbers its requests 1, 2, 3...
-            r.key = "k" + std::to_string((seed + i) % 5);
-            r.op = (i % 3 == 0) ? Operation::Get : Operation::Put;
-            if (r.op == Operation::Put) r.value = std::to_string(seed * 1000 + i);
-            run.addIssued(r);
-            client.sendRequest(r);
-            sim.run(kForever);
-        }
-        const Replica* replicas[] = {&r0, &r1, &r2, &r3};
-        for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, false));
-        run.addAccepted(kClientId, client.getResults());
+
+        // Create the request and send it
+        Request r = littleRequest();
+        run.addIssued(r);
+        system.c100.sendRequest(r);
+        system.sim.run(system.sim.now() + 1'000'000);
+
+        const Replica* replicas[] = {&system.r0, &system.r1, &system.r2, &system.r3};
+        for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == idEvil));
+        run.addAccepted(kClientId, system.c100.getResults());
+
+        system.sim.printTrace(std::cout);
+
+        std::cout << "\n";
 
         const Verdict verdict = check(run);
-        std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(client) << ',' << costColumns(sim, client) <<'\n';
+        std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(system.c100)
+              << ',' << costColumns(system.sim, system.c100) << '\n';
         if (!verdict.safe() || !verdict.live())
         {
             std::cerr << verdict.report();
-            bad++;
         }
+
+        return 0;
     }
-    return bad == 0 ? 0 : 1;
 }
 
-static int silent_backup(const std::uint64_t)
-{
-    constexpr std::uint32_t kClientId = 100;
-    constexpr std::uint64_t kRequests = 100;
-    constexpr std::uint64_t kSeeds = 10;
+static int normal(const std::uint64_t seed) { return runLittle(seed, std::nullopt); }
+static int silent_backup_little(const std::uint64_t seed) { return runLittle(seed, 3); }
+static int silent_primary_little(const std::uint64_t seed) { return runLittle(seed, 0); }
 
-    std::cout << "seed," << Verdict::csvHeader() << ",mean_latency_us,p95_latency_us,accepted,messages_per_request,bytes_per_request\n";
-    int bad = 0;
-    for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
-    {
-        Simulator sim(seed, 100, 500);
-
-        // Signer part
-        KeyDirectory keys;
-        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
-
-        Replica r0{0, sim, 1, s0}, r1{1, sim, 1, s1}, r2{2, sim, 1, s2}, r3{3, sim, 1, s3};
-        Client client{kClientId, sim, sc, 1};
-        sim.addNode(0, r0);
-        sim.addNode(1, r1);
-        sim.addNode(2, r2);
-        sim.addNode(3, r3);
-        sim.addNode(kClientId, client);
-        sim.setTraceEnabled(false);
-
-        // Attack
-        SilentPolicy policy(3);
-        sim.setNetworkPolicy(policy);
-
-        RunObservation run;
-        for (std::uint64_t i = 1; i <= kRequests; i++)
-        {
-            Request r;
-            r.clientId = kClientId;
-            r.requestId = i; // the client numbers its requests 1, 2, 3...
-            r.key = "k" + std::to_string((seed + i) % 5);
-            r.op = (i % 3 == 0) ? Operation::Get : Operation::Put;
-            if (r.op == Operation::Put) r.value = std::to_string(seed * 1000 + i);
-            run.addIssued(r);
-            client.sendRequest(r);
-            sim.run(kForever);
-        }
-        const Replica* replicas[] = {&r0, &r1, &r2, &r3};
-        for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 3));
-        run.addAccepted(kClientId, client.getResults());
-
-        const Verdict verdict = check(run);
-        std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(client)
-          << ',' << costColumns(sim, client) << '\n';
-        if (!verdict.safe() || !verdict.live())
-        {
-            std::cerr << verdict.report();
-            bad++;
-        }
-    }
-    return bad == 0 ? 0 : 1;
-}
-
-static int silent_primary(const std::uint64_t)
-{
-    constexpr std::uint32_t kClientId = 100;
-    constexpr std::uint64_t kRequests = 100;
-    constexpr std::uint64_t kSeeds = 10;
-
-    std::cout << "seed," << Verdict::csvHeader() << ",mean_latency_us,p95_latency_us,accepted,messages_per_request,bytes_per_request\n";
-    int bad = 0;
-    for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
-    {
-        Simulator sim(seed, 100, 500);
-
-        // Signer part
-        KeyDirectory keys;
-        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
-
-        Replica r0{0, sim, 1, s0}, r1{1, sim, 1, s1}, r2{2, sim, 1, s2}, r3{3, sim, 1, s3};
-        Client client{kClientId, sim, sc, 1};
-        sim.addNode(0, r0);
-        sim.addNode(1, r1);
-        sim.addNode(2, r2);
-        sim.addNode(3, r3);
-        sim.addNode(kClientId, client);
-        sim.setTraceEnabled(false);
-
-        // Attack
-        SilentPolicy policy(0);
-        sim.setNetworkPolicy(policy);
-
-        RunObservation run;
-        for (std::uint64_t i = 1; i <= kRequests; i++)
-        {
-            Request r;
-            r.clientId = kClientId;
-            r.requestId = i; // the client numbers its requests 1, 2, 3...
-            r.key = "k" + std::to_string((seed + i) % 5);
-            r.op = (i % 3 == 0) ? Operation::Get : Operation::Put;
-            if (r.op == Operation::Put) r.value = std::to_string(seed * 1000 + i);
-            run.addIssued(r);
-            client.sendRequest(r);
-            sim.run(kForever);
-        }
-        const Replica* replicas[] = {&r0, &r1, &r2, &r3};
-        for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 0));
-        run.addAccepted(kClientId, client.getResults());
-
-        const Verdict verdict = check(run);
-        std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(client)
-          << ',' << costColumns(sim, client) << '\n';
-        if (!verdict.safe() || !verdict.live())
-        {
-            std::cerr << verdict.report();
-            bad++;
-        }
-    }
-    return bad == 0 ? 0 : 1;
-}
-
-
-static int wrong_reply_attack(const std::uint64_t)
-{
-    constexpr std::uint32_t kClientId = 100;
-    constexpr std::uint64_t kRequests = 100;
-    constexpr std::uint64_t kSeeds = 10;
-
-    std::cout << "seed," << Verdict::csvHeader() << ",mean_latency_us,p95_latency_us,accepted,messages_per_request,bytes_per_request\n";
-    int bad = 0;
-    for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
-    {
-        Simulator sim(seed, 100, 500);
-
-        // Signer part
-        KeyDirectory keys;
-        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
-
-        Replica r0{0, sim, 1, s0}, r1{1, sim, 1, s1}, r2{2, sim, 1, s2}, r3{3, sim, 1, s3};
-        Client client{kClientId, sim, sc, 1};
-        sim.addNode(0, r0);
-        sim.addNode(1, r1);
-        sim.addNode(2, r2);
-        sim.addNode(3, r3);
-        sim.addNode(kClientId, client);
-        sim.setTraceEnabled(false);
-
-        r2.setEvilMode(EvilMode::WrongReply);
-
-        RunObservation run;
-        for (std::uint64_t i = 1; i <= kRequests; i++)
-        {
-            Request r;
-            r.clientId = kClientId;
-            r.requestId = i; // the client numbers its requests 1, 2, 3...
-            r.key = "k" + std::to_string((seed + i) % 5);
-            r.op = (i % 3 == 0) ? Operation::Get : Operation::Put;
-            if (r.op == Operation::Put) r.value = std::to_string(seed * 1000 + i);
-            run.addIssued(r);
-            client.sendRequest(r);
-            sim.run(kForever);
-        }
-        const Replica* replicas[] = {&r0, &r1, &r2, &r3};
-        for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 2));
-        run.addAccepted(kClientId, client.getResults());
-
-        const Verdict verdict = check(run);
-        std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(client)
-          << ',' << costColumns(sim, client) << '\n';
-        if (!verdict.safe() || !verdict.live())
-        {
-            std::cerr << verdict.report();
-            bad++;
-        }
-    }
-    return bad == 0 ? 0 : 1;
-}
-
-static int forged_request_attack(const std::uint64_t)
-{
-    constexpr std::uint32_t kClientId = 100;
-    constexpr std::uint64_t kRequests = 100;
-    constexpr std::uint64_t kSeeds = 10;
-
-    std::cout << "seed," << Verdict::csvHeader() << ",mean_latency_us,p95_latency_us,accepted,messages_per_request,bytes_per_request\n";
-    int bad = 0;
-    for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
-    {
-        Simulator sim(seed, 100, 500);
-
-        // Signer part
-        KeyDirectory keys;
-        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
-
-        Replica r0{0, sim, 1, s0}, r1{1, sim, 1, s1}, r2{2, sim, 1, s2}, r3{3, sim, 1, s3};
-        Client client{kClientId, sim, sc, 1};
-        sim.addNode(0, r0);
-        sim.addNode(1, r1);
-        sim.addNode(2, r2);
-        sim.addNode(3, r3);
-        sim.addNode(kClientId, client);
-        sim.setTraceEnabled(false);
-
-        r0.setEvilMode(EvilMode::ForgedRequest);
-
-        RunObservation run;
-        for (std::uint64_t i = 1; i <= kRequests; i++)
-        {
-            Request r;
-            r.clientId = kClientId;
-            r.requestId = i; // the client numbers its requests 1, 2, 3...
-            r.key = "k" + std::to_string((seed + i) % 5);
-            r.op = (i % 3 == 0) ? Operation::Get : Operation::Put;
-            if (r.op == Operation::Put) r.value = std::to_string(seed * 1000 + i);
-            run.addIssued(r);
-            client.sendRequest(r);
-            sim.run(kForever);
-        }
-        const Replica* replicas[] = {&r0, &r1, &r2, &r3};
-        for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 0));
-        run.addAccepted(kClientId, client.getResults());
-
-        const Verdict verdict = check(run);
-        std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(client)
-          << ',' << costColumns(sim, client) << '\n';
-        if (!verdict.safe() || !verdict.live())
-        {
-            std::cerr << verdict.report();
-            bad++;
-        }
-    }
-    return bad == 0 ? 0 : 1;
-}
-
-static int flood_attack(const std::uint64_t)
-{
-    constexpr std::uint32_t kClientId = 100;
-    constexpr std::uint64_t kRequests = 100;
-    constexpr std::uint64_t kSeeds = 10;
-
-    std::cout << "seed," << Verdict::csvHeader() << ",mean_latency_us,p95_latency_us,accepted,messages_per_request,bytes_per_request\n";
-    int bad = 0;
-    for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
-    {
-        Simulator sim(seed, 100, 500);
-
-        // Signer part
-        KeyDirectory keys;
-        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
-
-        Replica r0{0, sim, 1, s0}, r1{1, sim, 1, s1}, r2{2, sim, 1, s2}, r3{3, sim, 1, s3};
-        Client client{kClientId, sim, sc, 1};
-        sim.addNode(0, r0);
-        sim.addNode(1, r1);
-        sim.addNode(2, r2);
-        sim.addNode(3, r3);
-        sim.addNode(kClientId, client);
-        sim.setTraceEnabled(false);
-
-        r2.setEvilMode(EvilMode::FloodInvalidMessages);
-
-        RunObservation run;
-        for (std::uint64_t i = 1; i <= kRequests; i++)
-        {
-            Request r;
-            r.clientId = kClientId;
-            r.requestId = i; // the client numbers its requests 1, 2, 3...
-            r.key = "k" + std::to_string((seed + i) % 5);
-            r.op = (i % 3 == 0) ? Operation::Get : Operation::Put;
-            if (r.op == Operation::Put) r.value = std::to_string(seed * 1000 + i);
-            run.addIssued(r);
-            client.sendRequest(r);
-            sim.run(kForever);
-        }
-        const Replica* replicas[] = {&r0, &r1, &r2, &r3};
-        for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 2 || id == 1));
-        run.addAccepted(kClientId, client.getResults());
-
-        const Verdict verdict = check(run);
-        std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(client)
-                  << ',' << costColumns(sim, client) << '\n';
-        if (!verdict.safe() || !verdict.live())
-        {
-            std::cerr << verdict.report();
-            bad++;
-        }
-    }
-    return bad == 0 ? 0 : 1;
-}
-
-static int equivocation_attack(const std::uint64_t)
-{
-    constexpr std::uint32_t kClientId = 100;
-    constexpr std::uint64_t kRequests = 100;
-    constexpr std::uint64_t kSeeds = 10;
-
-    std::cout << "seed," << Verdict::csvHeader() << ",mean_latency_us,p95_latency_us,accepted,messages_per_request,bytes_per_request\n";
-    int bad = 0;
-    for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
-    {
-        Simulator sim(seed, 100, 500);
-
-        // Signer part
-        KeyDirectory keys;
-        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
-
-        Replica r0{0, sim, 1, s0}, r1{1, sim, 1, s1}, r2{2, sim, 1, s2}, r3{3, sim, 1, s3};
-        Client client{kClientId, sim, sc, 1};
-        sim.addNode(0, r0);
-        sim.addNode(1, r1);
-        sim.addNode(2, r2);
-        sim.addNode(3, r3);
-        sim.addNode(kClientId, client);
-        sim.setTraceEnabled(false);
-
-        r0.setEvilMode(EvilMode::Equivocation);
-
-        RunObservation run;
-        for (std::uint64_t i = 1; i <= kRequests; i++)
-        {
-            Request r;
-            r.clientId = kClientId;
-            r.requestId = i; // the client numbers its requests 1, 2, 3...
-            r.key = "k" + std::to_string((seed + i) % 5);
-            r.op = (i % 3 == 0) ? Operation::Get : Operation::Put;
-            if (r.op == Operation::Put) r.value = std::to_string(seed * 1000 + i);
-            run.addIssued(r);
-            client.sendRequest(r);
-            sim.run(kForever);
-        }
-        const Replica* replicas[] = {&r0, &r1, &r2, &r3};
-        for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 0));
-        run.addAccepted(kClientId, client.getResults());
-
-        const Verdict verdict = check(run);
-        std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(client)
-          << ',' << costColumns(sim, client) << '\n';
-        if (!verdict.safe() || !verdict.live())
-        {
-            std::cerr << verdict.report();
-            bad++;
-        }
-        std::cerr << "  lastExecuted: r1=" << r1.getLastExecuted() << " r2=" << r2.getLastExecuted()
-          << " r3=" << r3.getLastExecuted() << '\n';
-    }
-    return bad == 0 ? 0 : 1;
-}
-
-static int equivocation_stuck_attack(const std::uint64_t)
-{
-    constexpr std::uint32_t kClientId = 100;
-    constexpr std::uint64_t kRequests = 100;
-    constexpr std::uint64_t kSeeds = 10;
-
-    std::cout << "seed," << Verdict::csvHeader() << ",mean_latency_us,p95_latency_us,accepted,messages_per_request,bytes_per_request\n";
-    int bad = 0;
-    for (std::uint64_t seed = 1; seed <= kSeeds; seed++)
-    {
-        Simulator sim(seed, 100, 500);
-
-        // Signer part
-        KeyDirectory keys;
-        SodiumSigner s0{0, keys}, s1{1, keys}, s2{2, keys}, s3{3, keys}, sc{100, keys};
-
-        Replica r0{0, sim, 1, s0}, r1{1, sim, 1, s1}, r2{2, sim, 1, s2}, r3{3, sim, 1, s3};
-        Client client{kClientId, sim, sc, 1};
-        sim.addNode(0, r0);
-        sim.addNode(1, r1);
-        sim.addNode(2, r2);
-        sim.addNode(3, r3);
-        sim.addNode(kClientId, client);
-        sim.setTraceEnabled(false);
-
-        r0.setEvilMode(EvilMode::EquivocationStuck);
-
-        RunObservation run;
-        for (std::uint64_t i = 1; i <= kRequests; i++)
-        {
-            Request r;
-            r.clientId = kClientId;
-            r.requestId = i; // the client numbers its requests 1, 2, 3...
-            r.key = "k" + std::to_string((seed + i) % 5);
-            r.op = (i % 3 == 0) ? Operation::Get : Operation::Put;
-            if (r.op == Operation::Put) r.value = std::to_string(seed * 1000 + i);
-            run.addIssued(r);
-            client.sendRequest(r);
-            sim.run(kForever);
-        }
-        const Replica* replicas[] = {&r0, &r1, &r2, &r3};
-        for (std::uint32_t id = 0; id < 4; id++) run.replicas.push_back(viewOf(*replicas[id], id, id == 0));
-        run.addAccepted(kClientId, client.getResults());
-
-        const Verdict verdict = check(run);
-        std::cout << seed << ',' << verdict.csv() << ',' << latencyColumns(client)
-          << ',' << costColumns(sim, client) << '\n';
-        if (!verdict.safe() || !verdict.live())
-        {
-            std::cerr << verdict.report();
-            bad++;
-        }
-    }
-    return bad == 0 ? 0 : 1;
-}
+static int honest_runs(std::uint64_t) { return runScenario({}); }
+static int silent_backup(std::uint64_t) { return runScenario({3, std::nullopt, true}); }
+static int silent_primary(std::uint64_t) { return runScenario({0, std::nullopt, true}); }
+static int wrong_reply_attack(std::uint64_t) { return runScenario({2, EvilMode::WrongReply}); }
+static int forged_request_attack(std::uint64_t) { return runScenario({0, EvilMode::ForgedRequest}); }
+static int flood_attack(std::uint64_t) { return runScenario({2, EvilMode::FloodInvalidMessages}); }
+static int equivocation_attack(std::uint64_t) { return runScenario({0, EvilMode::Equivocation, false, true}); }
+static int equivocation_stuck_attack(std::uint64_t) { return runScenario({0, EvilMode::EquivocationStuck}); }
 
 
 
@@ -712,7 +257,7 @@ int main(const int argc, char* argv[])
 
     if (argc < 2 || !commands.contains(argv[1]))
     {
-        std::cerr << "usage tool <command>\ncommands:";
+        std::cerr << "usage: attack_lab_bft <command> [--seed=N]\ncommands:";
         for (const auto& [name, command] : commands)
         {
             std::cerr << ' ' << name;
@@ -723,26 +268,24 @@ int main(const int argc, char* argv[])
 
     // Retrieve the argument
     constexpr std::string_view prefix = "--seed=";
-    std::uint64_t seed = 0;
-    if (argc == 3)
+    std::uint64_t seed = 42;
+    if (argc >= 3)
     {
         const std::string_view arg(argv[2]);
-        if (arg.rfind(prefix, 0) == 0)
+        if (argc > 3 || arg.rfind(prefix, 0) != 0)   // too many arguments, or not "--seed=..."
         {
-            // Checks if arg starts with "--seed="
-            std::string_view seed_string = arg.substr(prefix.size());
-
-            try {
-                // Convert the extracted string view to an integer
-                seed = std::stoi(std::string(seed_string));
-            } catch (const std::exception& e) {
-                std::cerr << "Error: Invalid seed value '" << seed_string << "'\n";
-                return 1;
-            }
+            std::cerr << "usage: attack_lab_bft <command> [--seed=N]\n";
+            return 1;
         }
-    } else
-    {
-        seed = 42;
+        try
+        {
+            seed = std::stoull(std::string(arg.substr(prefix.size())));
+        }
+        catch (const std::exception&)
+        {
+            std::cerr << "Error: invalid seed value '" << arg.substr(prefix.size()) << "'\n";
+            return 1;
+        }
     }
     return commands.at(argv[1])(seed);
 }
