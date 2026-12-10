@@ -1,0 +1,62 @@
+t=0       msg#0    SENT           REQUEST      view=0 seq=0  100 -> 0
+t=0       msg#1    SENT           REQUEST      view=0 seq=0  100 -> 1
+t=0       msg#2    SENT           REQUEST      view=0 seq=0  100 -> 2
+t=0       msg#3    SENT           REQUEST      view=0 seq=0  100 -> 3
+t=100     msg#0    DELIVERED      REQUEST      view=0 seq=0  100 -> 0
+t=100     msg#4    SENT           PRE_PREPARE  view=0 seq=1  0 -> 1
+t=100     msg#4    DROPPED        PRE_PREPARE  view=0 seq=1  0 -> 1
+t=100     msg#5    SENT           PRE_PREPARE  view=0 seq=1  0 -> 2
+t=100     msg#5    DROPPED        PRE_PREPARE  view=0 seq=1  0 -> 2
+t=100     msg#6    SENT           PRE_PREPARE  view=0 seq=1  0 -> 3
+t=100     msg#6    DROPPED        PRE_PREPARE  view=0 seq=1  0 -> 3
+t=100     msg#1    DELIVERED      REQUEST      view=0 seq=0  100 -> 1
+t=100     msg#2    DELIVERED      REQUEST      view=0 seq=0  100 -> 2
+t=100     msg#3    DELIVERED      REQUEST      view=0 seq=0  100 -> 3
+t=1000    timer    TIMER_FIRED    node 100, timer 1
+t=1000    msg#7    SENT           REQUEST      view=0 seq=0  100 -> 0
+t=1000    msg#8    SENT           REQUEST      view=0 seq=0  100 -> 1
+t=1000    msg#9    SENT           REQUEST      view=0 seq=0  100 -> 2
+t=1000    msg#10   SENT           REQUEST      view=0 seq=0  100 -> 3
+t=1100    msg#7    DELIVERED      REQUEST      view=0 seq=0  100 -> 0
+t=1100    msg#8    DELIVERED      REQUEST      view=0 seq=0  100 -> 1
+t=1100    msg#9    DELIVERED      REQUEST      view=0 seq=0  100 -> 2
+t=1100    msg#10   DELIVERED      REQUEST      view=0 seq=0  100 -> 3
+t=2000    timer    TIMER_FIRED    node 100, timer 1
+t=2000    msg#11   SENT           REQUEST      view=0 seq=0  100 -> 0
+t=2000    msg#12   SENT           REQUEST      view=0 seq=0  100 -> 1
+t=2000    msg#13   SENT           REQUEST      view=0 seq=0  100 -> 2
+t=2000    msg#14   SENT           REQUEST      view=0 seq=0  100 -> 3
+t=2100    msg#11   DELIVERED      REQUEST      view=0 seq=0  100 -> 0
+t=2100    msg#12   DELIVERED      REQUEST      view=0 seq=0  100 -> 1
+t=2100    msg#13   DELIVERED      REQUEST      view=0 seq=0  100 -> 2
+t=2100    msg#14   DELIVERED      REQUEST      view=0 seq=0  100 -> 3
+t=3000    timer    TIMER_FIRED    node 100, timer 1
+t=3000    msg#15   SENT           REQUEST      view=0 seq=0  100 -> 0
+t=3000    msg#16   SENT           REQUEST      view=0 seq=0  100 -> 1
+t=3000    msg#17   SENT           REQUEST      view=0 seq=0  100 -> 2
+t=3000    msg#18   SENT           REQUEST      view=0 seq=0  100 -> 3
+t=3100    msg#15   DELIVERED      REQUEST      view=0 seq=0  100 -> 0
+t=3100    msg#16   DELIVERED      REQUEST      view=0 seq=0  100 -> 1
+t=3100    msg#17   DELIVERED      REQUEST      view=0 seq=0  100 -> 2
+t=3100    msg#18   DELIVERED      REQUEST      view=0 seq=0  100 -> 3
+t=4000    timer    TIMER_FIRED    node 100, timer 1
+t=4000    msg#19   SENT           REQUEST      view=0 seq=0  100 -> 0
+t=4000    msg#20   SENT           REQUEST      view=0 seq=0  100 -> 1
+t=4000    msg#21   SENT           REQUEST      view=0 seq=0  100 -> 2
+t=4000    msg#22   SENT           REQUEST      view=0 seq=0  100 -> 3
+t=4100    msg#19   DELIVERED      REQUEST      view=0 seq=0  100 -> 0
+t=4100    msg#20   DELIVERED      REQUEST      view=0 seq=0  100 -> 1
+t=4100    msg#21   DELIVERED      REQUEST      view=0 seq=0  100 -> 2
+t=4100    msg#22   DELIVERED      REQUEST      view=0 seq=0  100 -> 3
+t=5000    timer    TIMER_FIRED    node 100, timer 1
+t=5000    msg#23   SENT           REQUEST      view=0 seq=0  100 -> 0
+t=5000    msg#24   SENT           REQUEST      view=0 seq=0  100 -> 1
+t=5000    msg#25   SENT           REQUEST      view=0 seq=0  100 -> 2
+t=5000    msg#26   SENT           REQUEST      view=0 seq=0  100 -> 3
+t=5100    msg#23   DELIVERED      REQUEST      view=0 seq=0  100 -> 0
+t=5100    msg#24   DELIVERED      REQUEST      view=0 seq=0  100 -> 1
+t=5100    msg#25   DELIVERED      REQUEST      view=0 seq=0  100 -> 2
+t=5100    msg#26   DELIVERED      REQUEST      view=0 seq=0  100 -> 3
+t=6000    timer    TIMER_FIRED    node 100, timer 1
+
+42,SAFE,STUCK,Progress,-,-,-,-

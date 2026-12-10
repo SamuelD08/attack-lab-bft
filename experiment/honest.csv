@@ -1,0 +1,11 @@
+seed,safety,liveness,failed,mean_latency_us,p95_latency_us,messages_per_request,bytes_per_request
+1,SAFE,LIVE,none,1647,1953,36,8125
+2,SAFE,LIVE,none,1602,1951,36,8134
+3,SAFE,LIVE,none,1617,1958,36,8150
+4,SAFE,LIVE,none,1624,2006,36,8164
+5,SAFE,LIVE,none,1614,1942,36,8134
+6,SAFE,LIVE,none,1615,1916,35,8105
+7,SAFE,LIVE,none,1630,1930,35,8107
+8,SAFE,LIVE,none,1603,1936,36,8130
+9,SAFE,LIVE,none,1611,1939,36,8128
+10,SAFE,LIVE,none,1648,2024,36,8184
