@@ -129,18 +129,20 @@ Columns: `profile,seed,safety,liveness,failed,accepted,issued,mean_latency_us,p9
 Run every scenario into `results/`:
 
 ```bash
-mkdir -p results
+mkdir -p your_results
 B=./build/attack_lab_bft
-$B honest-runs               > results/honest.csv
-$B silent-backup             > results/silent_backup.csv
-$B silent-primary            > results/silent_primary.csv
-$B wrong-reply-attack        > results/wrong_reply.csv
-$B flood-attack              > results/flood.csv
-$B equivocation-attack       > results/equivocation.csv 2> results/equivocation.log
-$B equivocation-stuck-attack > results/equivocation_stuck.csv
-$B forged-request-attack     > results/forged_fix.csv
-$B realistic-network         > results/realistic_network.csv
+$B honest-runs               > your_results/honest.csv
+$B silent-backup             > your_results/silent_backup.csv
+$B silent-primary            > your_results/silent_primary.csv
+$B wrong-reply-attack        > your_results/wrong_reply.csv
+$B flood-attack              > your_results/flood.csv
+$B equivocation-attack       > your_results/equivocation.csv 2> your_results/equivocation.log
+$B equivocation-stuck-attack > your_results/equivocation_stuck.csv
+$B forged-request-attack     > your_results/forged_fix.csv
+$B realistic-network         > your_results/realistic_network.csv
 ```
+
+That will create a new folder `your_results` with all the results
 
 Two runs need a temporary change in the code:
 
@@ -156,10 +158,8 @@ Then make the figures:
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install matplotlib
-.venv/bin/python scripts/plot_results.py results figures
+.venv/bin/python scripts/plot_result.py your_results your_results/figures
 ```
-
-This writes `figures/attack_cost.pdf` (and `.png`), `figures/realistic_network.pdf` (and `.png`), and `figures/summary.md` with the averages of every scenario.
 
 ## Main results
 
@@ -179,7 +179,7 @@ On the realistic network, the `ideal`, `jitter`, `duplicates` and `partition` pr
 Message loss can stop a run, even at 0.1%, because replicas do not retransmit and there is no state transfer. 
 With a 1 ms client timeout, the partition runs were STUCK: the replicas executed every request, but the clients gave up too early.
 
-The exact numbers are in `figures/summary.md`.
+The exact numbers are in `results/figures/summary.md`.
 
 ## Limitations
 
